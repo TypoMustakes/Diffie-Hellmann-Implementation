@@ -1,36 +1,17 @@
-﻿using System.Numerics;
-using System.Security.Cryptography;
+﻿using System.Security.Cryptography;
 using System.Text;
-using System.Threading.Channels;
 using Logic;
 using Microsoft.Extensions.DependencyInjection;
-using Network;
 
 namespace App;
 
 public partial class Program
 {
-	private static IPeerToPeerService peerToPeerService;
-	private static IAesCrypto aesCryptoService;
-	private static IDhKeyExchange dhKeyExchangeService;
-	private static IHkdf hkdfService;
-
-	private Channel<byte[]> _incomingMessages = Channel.CreateUnbounded<byte[]>();
+	private static IChatService _chatService;
 
 	private const int _fileChunkSize = 64*1024;
 
-	public Program(
-		IPeerToPeerService p2p,
-		IAesCrypto aes,
-		IDhKeyExchange diffie,
-		IHkdf hkdf
-	)
-	{
-		peerToPeerService = p2p;
-		aesCryptoService = aes;
-		dhKeyExchangeService = diffie;
-		hkdfService = hkdf;
-	}
+	public Program(IChatService chatService) => _chatService = chatService;
 
 	public static async Task Main()
 	{
@@ -42,111 +23,15 @@ public partial class Program
 
 	public async Task RunAsync()
 	{
-		peerToPeerService.DataReceived += data =>
-		{
-			_incomingMessages.Writer.TryWrite(data);
-		};
-
-		peerToPeerService.PeerLost += async () =>
-		{
-			await Setup();
-		};
-
-		await Setup();
-
+		_chatService.Log += (message) => { Console.WriteLine(message); };
+		await _chatService.InitializeAsync();
+		
 		string clearText = "Hello from " + Environment.MachineName + "!";
 
-		Console.WriteLine($"Cleartext: {clearText}");
+		await _chatService.SendTextMessage(clearText);
 
-		EncryptedData data = aesCryptoService.Encrypt(MessageType.Text, Encoding.UTF8.GetBytes(clearText));
-
-		Console.WriteLine($"Encryption completed: {Convert.ToHexString(data.Cipher)}");
-
-		// Package IV + ciphertext.
-		byte[] packet = data.ToPacket();
-
-		Console.WriteLine("Sending encrypted message...");
-
-		await peerToPeerService.SendAsync(packet);
-
-		Console.WriteLine("Encrypted message sent!");
-
-		byte[] decrypted = aesCryptoService.Decrypt(await _incomingMessages.Reader.ReadAsync());
+		byte[] decrypted = await _chatService.DecryptNext();
 
 		Console.WriteLine($"Received message after decryption: {Encoding.UTF8.GetString(decrypted)}");
-
-		CryptographicOperations.ZeroMemory(aesCryptoService.Key);
 	}
-
-	public async Task Setup()
-	{
-		await WaitForPeer();
-		aesCryptoService.Key = await PerformKeyExchange();
-	}
-
-	public async Task WaitForPeer()
-	{
-		try
-		{
-			peerToPeerService.Start();
-		} catch (InvalidOperationException) { }
-		
-		Console.WriteLine("Waiting for peer discovery...");
-		
-		while (peerToPeerService.PeerAddress == null)
-		{
-			await peerToPeerService.BroadcastAsync();
-			await Task.Delay(1000);
-		}
-
-		Console.WriteLine($"Peer found: {peerToPeerService.PeerAddress}");
-	}
-
-	public async Task<byte[]> PerformKeyExchange()
-	{
-		Console.WriteLine("Generating Diffie-Hellman keys...");
-
-		BigInteger privateKey = dhKeyExchangeService.GeneratePrivateKey();
-
-		BigInteger publicKey =
-			dhKeyExchangeService.GeneratePublicKey(privateKey);
-
-		byte[] publicKeyBytes =
-			publicKey.ToByteArray(
-				isUnsigned: true,
-				isBigEndian: true);
-
-		Console.WriteLine("Public key generated.");
-		Console.WriteLine("Sending public key...");
-
-		await peerToPeerService.SendAsync(publicKeyBytes);
-
-		Console.WriteLine("Public key sent. Waiting for peer...");
-
-		byte[] remotePublicKeyBytes = await _incomingMessages.Reader.ReadAsync();
-
-		BigInteger remotePublicKey =
-			new BigInteger(
-				remotePublicKeyBytes,
-				isUnsigned: true,
-				isBigEndian: true);
-
-		Console.WriteLine("Peer public key received.");
-
-		BigInteger sharedSecret =
-			dhKeyExchangeService.DeriveSharedSecret(
-				privateKey,
-				remotePublicKey);
-
-		Console.WriteLine($"Shared secret derived: {sharedSecret.ToString("X")}");
-
-		// Derive AES key.
-		byte[] aesKey = hkdfService.DeriveKey(sharedSecret);
-
-		Console.WriteLine($"Derived AES key: {Convert.ToHexString(aesKey)}");
-		Console.WriteLine($"AES key length: {aesKey.Length} bytes");
-
-		return aesKey;
-	}
-
 }

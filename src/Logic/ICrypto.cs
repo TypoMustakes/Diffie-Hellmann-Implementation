@@ -1,6 +1,6 @@
 namespace Logic;
 
-public interface IAesCrypto
+public interface ICrypto
 {
 	public EncryptedData Encrypt(MessageType type, byte[] payload);
 	public byte[] Decrypt(byte[] message);

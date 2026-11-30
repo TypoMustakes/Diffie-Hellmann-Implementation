@@ -4,7 +4,7 @@ namespace Network;
 
 public interface IPeerToPeerService
 {
-	public void Start();
+	public Task WaitForPeer();
 	public Task BroadcastAsync();
 	public Task SendAsync(byte[] data);
 	public IPAddress? PeerAddress { get; }

@@ -27,7 +27,7 @@ namespace Logic;
 /// PKCS#7 padding is applied to ensure that the plaintext length
 /// is a multiple of AES's 16-byte block size.
 /// </summary>
-public class AesCrypto : IAesCrypto
+public class Crypto : ICrypto
 {
 	private byte[] savedKey;
 	public byte[] Key

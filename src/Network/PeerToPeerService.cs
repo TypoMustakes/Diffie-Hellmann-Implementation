@@ -75,7 +75,7 @@ public sealed class PeerToPeerService :
 	public event Action<PeerState>? StateChanged;
 	public event Action<byte[]>? DataReceived;
 	
-	public void Start()
+	private void Start()
 	{
 		if (_cts != null)
 			throw new InvalidOperationException(
@@ -153,13 +153,14 @@ public sealed class PeerToPeerService :
 				if (result.Buffer.Length == 0)
 					continue;
 				
-				IPAddress sender =
-					NormalizeAddress(result.RemoteEndPoint.Address);
-				
+				IPAddress sender = NormalizeAddress(result.RemoteEndPoint.Address);
+
 				// Ignore our own messages.
 				if (_localAddresses.Contains(sender))
+				{
 					continue;
-				
+				}
+
 				byte message = result.Buffer[0];
 				
 				if (message == DiscoveryMessage)
@@ -578,6 +579,20 @@ public sealed class PeerToPeerService :
 		}
 		
 		GC.SuppressFinalize(this);
+	}
+
+	public async Task WaitForPeer()
+	{
+		try
+		{
+			Start();
+		} catch (InvalidOperationException) { }
+		
+		while (PeerAddress == null)
+		{
+			await BroadcastAsync();
+			await Task.Delay(1000);
+		}
 	}
 }
 

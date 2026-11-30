@@ -24,8 +24,9 @@ public static class IoC
 	{
 		services.AddSingleton<IPeerToPeerService, PeerToPeerService>();
 		services.AddSingleton<IHkdf, Hkdf>();
-		services.AddSingleton<IAesCrypto, AesCrypto>();
+		services.AddSingleton<ICrypto, Crypto>();
 		services.AddSingleton<IDhKeyExchange, DhKeyExchange>();
 		services.AddSingleton<IParameterGenerator, ParameterGenerator>();
+		services.AddSingleton<IChatService, ChatService>();
 	}
 }
