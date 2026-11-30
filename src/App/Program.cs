@@ -37,6 +37,6 @@ public partial class Program
 		string clearText = "Hello from " + Environment.MachineName + "!";
 
 		await _chatService.SendTextMessage(clearText);
-		await _chatService.SendFileAsync(@"/home/typo/yes-no-token.stl");
+		//await _chatService.SendFileAsync(@"/home/typo/yes-no-token.stl");
 	}
 }

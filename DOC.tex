@@ -1,0 +1,1590 @@
+\documentclass[12pt,a4paper]{report}
+
+% -------------------------------------------------
+% Packages
+% -------------------------------------------------
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{geometry}
+\usepackage{setspace}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{listings}
+\usepackage{hyperref}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+
+% -------------------------------------------------
+% Page layout
+% -------------------------------------------------
+\geometry{
+	a4paper,
+	left=30mm,
+	right=25mm,
+	top=25mm,
+	bottom=25mm
+}
+
+\onehalfspacing
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{Secure Peer-to-Peer Communication System}
+\fancyhead[R]{Technical Documentation}
+\fancyfoot[C]{\thepage}
+
+% -------------------------------------------------
+% Hyperlinks
+% -------------------------------------------------
+\hypersetup{
+	colorlinks=true,
+	linkcolor=black,
+	urlcolor=blue,
+	citecolor=black
+}
+
+% -------------------------------------------------
+% Code listings
+% -------------------------------------------------
+\lstdefinestyle{csharp}{
+	language=[Sharp]C,
+	basicstyle=\ttfamily\small,
+	keywordstyle=\color{blue},
+	commentstyle=\color{gray},
+	stringstyle=\color{red!70!black},
+	numbers=left,
+	numberstyle=\tiny\color{gray},
+	stepnumber=1,
+	breaklines=true,
+	frame=single,
+	showstringspaces=false,
+	tabsize=4
+}
+
+% -------------------------------------------------
+% Document metadata
+% -------------------------------------------------
+\title{
+	\textbf{Secure Peer-to-Peer Communication System}\\
+	\large Technical Documentation and Implementation Report
+}
+
+\author{
+	University Engineering Assignment
+}
+
+\date{\today}
+
+% =================================================
+% DOCUMENT
+% =================================================
+\begin{document}
+
+% -------------------------------------------------
+% Title page
+% -------------------------------------------------
+\begin{titlepage}
+	\centering
+
+	\vspace*{2cm}
+
+	{\Large University Engineering Assignment\par}
+
+	\vspace{2cm}
+
+	{\Huge\bfseries Secure Peer-to-Peer\\
+	Communication System\par}
+
+	\vspace{1cm}
+
+	{\Large Technical Documentation and\\
+	Implementation Report\par}
+
+	\vfill
+
+	\begin{flushleft}
+		\textbf{Programming language:} C\#\\
+		\textbf{Framework:} .NET\\
+		\textbf{Cryptographic library:} Bouncy Castle\\
+		\textbf{Transport protocols:} UDP and TCP\\
+		\textbf{Cryptographic algorithms:} Diffie--Hellman,
+		HKDF-SHA256, AES-256-CBC
+	\end{flushleft}
+
+	\vspace{1.5cm}
+
+	{\large \today\par}
+
+\end{titlepage}
+
+% -------------------------------------------------
+% Contents
+% -------------------------------------------------
+\tableofcontents
+\clearpage
+
+% =================================================
+\chapter{Introduction}
+% =================================================
+
+\section{Project Objective}
+
+The objective of this project is to develop a peer-to-peer communication application that enables two computers on the same local network to exchange text messages and files securely.
+
+The application implements a communication protocol consisting of two primary subsystems:
+
+\begin{itemize}
+	\item A networking subsystem responsible for peer discovery,
+	connection monitoring, and data transmission.
+	\item A cryptographic subsystem responsible for establishing
+	a shared secret, deriving encryption keys, and encrypting
+	application data.
+\end{itemize}
+
+The application uses User Datagram Protocol (UDP) for peer discovery and connection monitoring, while Transmission Control Protocol (TCP) is used for transmitting application data.
+
+Before exchanging encrypted messages, the two peers perform a Diffie--Hellman key exchange to establish a shared secret. This secret is subsequently processed using HKDF-SHA256 to derive a 256-bit AES encryption key.
+
+The derived key is used by the encryption subsystem to protect text messages and file-transfer packets.
+
+The application supports the following operations:
+
+\begin{enumerate}
+	\item Automatic discovery of another application instance
+	on the local network.
+	\item Establishment of shared cryptographic key material.
+	\item Encrypted transmission and reception of text messages.
+	\item Encrypted transmission and reception of files.
+	\item Detection of peer disconnections.
+	\item Reinitialization of communication after a peer reconnects.
+\end{enumerate}
+
+\section{Scope of the Documentation}
+
+This document describes the architecture, communication protocol, cryptographic algorithms, and implementation details of the individual components.
+
+Particular emphasis is placed on the Diffie--Hellman key exchange, key derivation using HKDF-SHA256, and AES encryption.
+
+The document also identifies limitations of the current implementation and proposes improvements relevant to the security and reliability of the system.
+
+% =================================================
+\chapter{System Architecture}
+% =================================================
+
+\section{Architectural Overview}
+
+The application is divided into three logical layers:
+
+\begin{itemize}
+	\item \textbf{Application layer:} Provides the entry point
+	of the application and coordinates the communication workflow.
+	\item \textbf{Logic layer:} Implements application-level
+	communication, file-transfer functionality, key exchange,
+	key derivation, and encryption.
+	\item \textbf{Network layer:} Implements peer discovery,
+	connection management, heartbeat monitoring, and TCP-based
+	data transmission.
+\end{itemize}
+
+This separation reduces coupling between components and allows individual services to be replaced or modified independently.
+
+The main components and their responsibilities are shown in Table~\ref{tab:components}.
+
+\begin{table}[H]
+\centering
+\caption{Main application components}
+\label{tab:components}
+\begin{tabular}{p{0.32\textwidth} p{0.58\textwidth}}
+\toprule
+\textbf{Component} & \textbf{Responsibility}\\
+\midrule
+\texttt{Program} & Application entry point and orchestration\\
+\texttt{IoC} & Dependency registration and service construction\\
+\texttt{ChatService} & Application-level communication and file transfer\\
+\texttt{Crypto} & AES encryption and decryption\\
+\texttt{DhKeyExchange} & Diffie--Hellman key generation and shared-secret calculation\\
+\texttt{Hkdf} & Derivation of encryption keys\\
+\texttt{ParameterGenerator} & Provision of Diffie--Hellman parameters and random-number generation\\
+\texttt{PeerToPeerService} & Peer discovery and network communication\\
+\texttt{EncryptedData} & Representation and serialization of encrypted packets\\
+\texttt{MessageType} & Identification of application-level packet types\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Dependency Injection}
+
+The application uses the dependency injection functionality provided by
+
+\texttt{Microsoft.Extensions.DependencyInjection}.
+
+The \texttt{IoC} class is responsible for registering the application's services in a \texttt{ServiceCollection}.
+
+The following implementations are registered:
+
+\begin{lstlisting}[style=csharp]
+services.AddSingleton<IPeerToPeerService, PeerToPeerService>();
+services.AddSingleton<IHkdf, Hkdf>();
+services.AddSingleton<ICrypto, Crypto>();
+services.AddSingleton<IDhKeyExchange, DhKeyExchange>();
+services.AddSingleton<IParameterGenerator, ParameterGenerator>();
+services.AddSingleton<IChatService, ChatService>();
+\end{lstlisting}
+
+All services are registered as singletons. Consequently, a single instance of each service is created and reused throughout the application's lifetime.
+
+The service provider is configured with \texttt{ValidateScopes} and \texttt{ValidateOnBuild} enabled. These options allow certain dependency configuration errors to be detected during application startup.
+
+The \texttt{Program} class obtains an instance of \texttt{ChatService} through constructor injection, using \texttt{ActivatorUtilities.CreateInstance}.
+
+This approach avoids manually constructing the application's dependency graph and makes the implementation easier to maintain and extend.
+
+\section{Application Initialization}
+
+The application's execution begins in the \texttt{Main} method of the \texttt{Program} class.
+
+The method constructs the dependency injection container, creates the application instance, and invokes \texttt{RunAsync}.
+
+The constructor receives an \texttt{IChatService} instance through dependency injection.
+
+During initialization, the application subscribes to the following events:
+
+\begin{itemize}
+	\item \texttt{Log}: Receives diagnostic and operational messages.
+	\item \texttt{NewTextMessage}: Receives decrypted text messages.
+	\item \texttt{FileReceived}: Notifies the application when a file transfer has completed.
+\end{itemize}
+
+The application then initializes the chat service, waits for the peer connection and cryptographic handshake, and performs its initial communication operations.
+
+% =================================================
+\chapter{Network Communication}
+% =================================================
+
+\section{Transport Protocols}
+
+The application uses two transport protocols: UDP and TCP.
+
+Each protocol serves a different purpose, as summarized in Table~\ref{tab:protocols}.
+
+\begin{table}[H]
+\centering
+\caption{Network protocols and their purposes}
+\label{tab:protocols}
+\begin{tabular}{lll}
+\toprule
+\textbf{Protocol} & \textbf{Port} & \textbf{Purpose}\\
+\midrule
+UDP & 50000 & Peer discovery and heartbeat messages\\
+TCP & 50001 & Transmission of application data\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+UDP is used for lightweight communication where establishing a TCP connection would introduce unnecessary overhead.
+
+TCP is used for transmitting application messages and files because it provides reliable, ordered byte-stream delivery.
+
+The application does not maintain a persistent TCP connection. Instead, a new TCP connection is established for each outgoing packet.
+
+This simplifies connection management, although it introduces additional connection-establishment overhead.
+
+\section{Peer Discovery}
+
+Peer discovery is implemented using UDP broadcast messages.
+
+When the network service starts, it performs the following operations:
+
+\begin{enumerate}
+	\item Creates a UDP listener on port 50000.
+	\item Creates a UDP broadcaster with broadcast functionality enabled.
+	\item Starts a TCP listener on port 50001.
+	\item Starts background tasks responsible for UDP reception,
+	TCP connection handling, and heartbeat monitoring.
+\end{enumerate}
+
+The application periodically broadcasts a discovery message containing a single byte with the value \texttt{0x01}.
+
+Other instances of the application listening on the same network can receive this broadcast.
+
+When a discovery message is received, the sender's IP address is considered a potential communication partner.
+
+The implementation maintains a collection of local IPv4 addresses and ignores discovery messages originating from these addresses. This prevents an application instance from discovering itself through its own broadcast.
+
+Once another peer has been discovered, its IP address is stored in the \texttt{\_peerAddress} field.
+
+The discovery process assumes that both application instances are reachable through the same local broadcast domain. It does not implement NAT traversal or discovery across separate routed networks.
+
+\section{Heartbeat Mechanism}
+
+After discovering a peer, the application periodically checks whether that peer remains reachable.
+
+This is implemented using two message types:
+
+\begin{itemize}
+	\item PING (\texttt{0x02})
+	\item PONG (\texttt{0x03})
+\end{itemize}
+
+Every two seconds, the application sends a PING packet containing an eight-byte sequence number.
+
+The receiving peer responds with a PONG packet containing the same sequence number.
+
+The sequence number is used to associate responses with previously transmitted PING messages.
+
+The sender maintains a dictionary of pending PING messages and their transmission timestamps. A PONG response is accepted only if its sequence number corresponds to an outstanding request.
+
+The application considers the peer disconnected if no valid response has been received within eight seconds.
+
+The heartbeat mechanism serves two purposes:
+
+\begin{itemize}
+	\item Detecting unexpected peer disconnections.
+	\item Detecting when a previously disconnected peer becomes available again.
+\end{itemize}
+
+When a peer is restored, the \texttt{PeerRestored} event is triggered.
+
+The current \texttt{ChatService} implementation subscribes to \texttt{PeerLost}, but does not subscribe to \texttt{PeerRestored}. Consequently, the restoration event is not directly used to coordinate a new handshake.
+
+\section{TCP Message Framing}
+
+TCP provides a continuous stream of bytes rather than discrete application-level messages.
+
+Therefore, the application implements its own message-framing mechanism.
+
+Every outgoing packet is preceded by a four-byte length field.
+
+The length is encoded in big-endian byte order using \texttt{BinaryPrimitives.WriteInt32BigEndian}.
+
+The resulting transmission format is:
+
+\begin{table}[H]
+\centering
+\caption{TCP frame structure}
+\begin{tabular}{lll}
+\toprule
+\textbf{Field} & \textbf{Size} & \textbf{Description}\\
+\midrule
+Message length & 4 bytes & Length of the following payload\\
+Message payload & Variable & Application packet\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+On reception, the TCP handler first reads exactly four bytes to obtain the message length.
+
+It then validates the length against the configured maximum of 10,000,000 bytes.
+
+Finally, it reads the specified number of bytes using \texttt{ReadExactlyAsync} and forwards the complete message to the registered \texttt{DataReceived} event handler.
+
+This approach prevents TCP stream fragmentation from being interpreted as separate application messages.
+
+% =================================================
+\chapter{Diffie--Hellman Key Exchange}
+% =================================================
+
+\section{Purpose of the Algorithm}
+
+The Diffie--Hellman key exchange is the central component of the application's cryptographic architecture.
+
+Its purpose is to allow two parties to independently calculate an identical secret value while communicating over a potentially observable network.
+
+The key exchange does not directly encrypt messages. Instead, it establishes shared cryptographic material that can subsequently be processed by a key derivation function.
+
+The principal advantage of Diffie--Hellman is that the parties do not need to transmit their private keys or the resulting shared secret over the network.
+
+Instead, they exchange public values derived from their respective private keys.
+
+The security of the algorithm relies on the computational difficulty of the discrete logarithm problem.
+
+\section{Mathematical Background}
+
+The implementation uses modular exponentiation.
+
+Two public parameters are required:
+
+\begin{itemize}
+	\item \(p\): a large prime number.
+	\item \(g\): a generator used for modular exponentiation.
+\end{itemize}
+
+These parameters are shared between both participants.
+
+Let the two participants be Alice and Bob.
+
+Alice generates a private key:
+
+\[
+a \in [2,p-2]
+\]
+
+Bob generates a private key:
+
+\[
+b \in [2,p-2]
+\]
+
+They subsequently calculate their respective public keys:
+
+\[
+A=g^a \bmod p
+\]
+
+\[
+B=g^b \bmod p
+\]
+
+The public keys are exchanged over the network.
+
+After receiving the other participant's public key, each party calculates the shared secret.
+
+Alice calculates:
+
+\[
+S_A=B^a \bmod p
+\]
+
+Bob calculates:
+
+\[
+S_B=A^b \bmod p
+\]
+
+Substituting the public-key definitions gives:
+
+\[
+S_A=(g^b)^a \bmod p
+\]
+
+\[
+S_B=(g^a)^b \bmod p
+\]
+
+Using the properties of exponentiation:
+
+\[
+S_A=g^{ab}\bmod p
+\]
+
+\[
+S_B=g^{ab}\bmod p
+\]
+
+Therefore:
+
+\[
+\boxed{S_A=S_B}
+\]
+
+Both participants independently obtain the same shared secret without transmitting it directly.
+
+\section{Selection of Diffie--Hellman Parameters}
+
+The \texttt{ParameterGenerator} class provides the public parameters used by the key exchange.
+
+The implementation uses the 2048-bit MODP Group 14 prime defined in RFC 3526.
+
+The prime is represented as a hexadecimal string and converted into a \texttt{BigInteger}:
+
+\begin{lstlisting}[style=csharp]
+byte[] primeBytes = Convert.FromHexString(PrimeHex);
+
+BigInteger p = new BigInteger(
+	primeBytes,
+	isUnsigned: true,
+	isBigEndian: true
+);
+\end{lstlisting}
+
+The generator is defined as:
+
+\begin{lstlisting}[style=csharp]
+private readonly BigInteger _g = 2;
+\end{lstlisting}
+
+The resulting parameters are returned as an array:
+
+\begin{lstlisting}[style=csharp]
+return [p, _g];
+\end{lstlisting}
+
+The \texttt{bitLength} parameter of \texttt{GenerateParameters} is currently not used to select a different group. Regardless of its value, the implementation returns the predefined 2048-bit prime and generator.
+
+This approach avoids generating arbitrary cryptographic parameters at runtime and instead uses a standardized group.
+
+\section{Private-Key Generation}
+
+Private keys are generated by the \texttt{GeneratePrivateKey} method of \texttt{DhKeyExchange}.
+
+The implementation uses:
+
+\begin{lstlisting}[style=csharp]
+return _parameterGenerator.RandomBelow(P - 3) + 2;
+\end{lstlisting}
+
+The resulting private key belongs to the interval:
+
+\[
+2 \leq x \leq p-2
+\]
+
+The \texttt{RandomBelow} method generates a cryptographically random integer smaller than its input.
+
+It first converts the upper bound into an unsigned byte array.
+
+Random bytes are generated using:
+
+\begin{lstlisting}[style=csharp]
+RandomNumberGenerator.Fill(bytes);
+\end{lstlisting}
+
+The resulting byte array is converted into an unsigned, big-endian \texttt{BigInteger}.
+
+If the generated integer is greater than or equal to the specified upper bound, the operation is repeated.
+
+This rejection-sampling approach avoids the modulo bias that would occur if the random integer were reduced using a simple modulo operation.
+
+The use of \texttt{RandomNumberGenerator} ensures that private-key material is generated using a cryptographically secure random-number generator rather than a conventional pseudorandom generator.
+
+\section{Public-Key Generation}
+
+The public key is calculated using the \texttt{BigInteger.ModPow} method:
+
+\begin{lstlisting}[style=csharp]
+public BigInteger GeneratePublicKey(BigInteger privateKey)
+{
+	return BigInteger.ModPow(G, privateKey, P);
+}
+\end{lstlisting}
+
+The method calculates:
+
+\[
+Y=g^x\bmod p
+\]
+
+The \texttt{ModPow} operation performs modular exponentiation efficiently without first calculating the potentially enormous intermediate value \(g^x\).
+
+The resulting public key is represented as a \texttt{BigInteger} and converted into a byte array before transmission.
+
+\section{Shared-Secret Derivation}
+
+After receiving the remote participant's public key, the application calculates the shared secret:
+
+\begin{lstlisting}[style=csharp]
+public BigInteger DeriveSharedSecret(
+	BigInteger privateKey,
+	BigInteger publicKey)
+{
+	return BigInteger.ModPow(
+		publicKey,
+		privateKey,
+		P
+	);
+}
+\end{lstlisting}
+
+Mathematically, this corresponds to:
+
+\[
+S=Y^x\bmod p
+\]
+
+where:
+
+\begin{itemize}
+	\item \(Y\) is the remote public key.
+	\item \(x\) is the local private key.
+	\item \(p\) is the shared prime modulus.
+\end{itemize}
+
+Both participants obtain the same result because of the mathematical properties of modular exponentiation.
+
+The shared secret is represented as a \texttt{BigInteger} and passed to the HKDF implementation.
+
+It is important to distinguish between the shared secret and the AES encryption key. The shared secret is not used directly as an AES key. Instead, it is processed by HKDF to produce key material of the required length.
+
+\section{Key Exchange Implementation in ChatService}
+
+The actual exchange is coordinated by the \texttt{PerformKeyExchange} method in \texttt{ChatService}.
+
+The procedure consists of the following steps:
+
+\begin{enumerate}
+	\item Generate a local private key.
+	\item Calculate the corresponding public key.
+	\item Convert the public key into an unsigned, big-endian byte array.
+	\item Construct a handshake packet.
+	\item Transmit the packet to the remote peer.
+	\item Wait for the remote public key.
+	\item Convert the received public key into a \texttt{BigInteger}.
+	\item Calculate the shared secret.
+	\item Pass the shared secret to HKDF.
+	\item Store the resulting AES key in the cryptographic service.
+\end{enumerate}
+
+The handshake packet consists of a message-type byte followed by the serialized public key.
+
+\begin{lstlisting}[style=csharp]
+byte[] packet = new byte[1 + publicKeyBytes.Length];
+
+packet[0] = (byte)MessageType.Handshake;
+
+Buffer.BlockCopy(
+	publicKeyBytes, 0,
+	packet, 1,
+	publicKeyBytes.Length
+);
+\end{lstlisting}
+
+The message-type byte identifies the packet as a handshake message.
+
+When the remote public key is received, it is converted back into a \texttt{BigInteger}:
+
+\begin{lstlisting}[style=csharp]
+BigInteger remotePublicKey = new BigInteger(
+	remotePublicKeyBytes,
+	isUnsigned: true,
+	isBigEndian: true
+);
+\end{lstlisting}
+
+The shared secret is then calculated:
+
+\begin{lstlisting}[style=csharp]
+BigInteger sharedSecret =
+	dhKeyExchangeService.DeriveSharedSecret(
+		privateKey,
+		remotePublicKey
+	);
+\end{lstlisting}
+
+Finally, the secret is passed to the key derivation service:
+
+\begin{lstlisting}[style=csharp]
+byte[] aesKey = hkdfService.DeriveKey(sharedSecret);
+cryptoService.Key = aesKey;
+\end{lstlisting}
+
+At this point, both peers should possess identical AES keys and can begin encrypted communication.
+
+\section{Security Considerations}
+
+Although Diffie--Hellman allows two participants to establish a shared secret without transmitting it directly, the algorithm alone does not authenticate the participants.
+
+The current implementation does not authenticate the exchanged public keys.
+
+Consequently, it is vulnerable to a man-in-the-middle attack. An attacker positioned between the two participants could intercept and replace the exchanged public keys, establishing separate shared secrets with each endpoint.
+
+The use of a standardized 2048-bit MODP group provides a stronger parameter choice than a small custom modulus. However, the security of the exchange also depends on validating received public keys and using the group correctly.
+
+The implementation currently does not perform explicit public-key validation or subgroup membership checks.
+
+Additionally, the handshake is not authenticated using digital signatures, certificates, or a pre-shared authentication key.
+
+Therefore, the key exchange establishes shared key material, but it does not independently guarantee peer identity or protection against active network attackers.
+
+% =================================================
+\chapter{Key Derivation Using HKDF-SHA256}
+% =================================================
+
+\section{Purpose of Key Derivation}
+
+After completing the Diffie--Hellman exchange, both participants possess the same shared secret.
+
+However, this value should not be used directly as an encryption key.
+
+Instead, the implementation uses HKDF (HMAC-based Key Derivation Function) to derive cryptographically suitable key material.
+
+HKDF is specified in RFC 5869 and consists of two stages:
+
+\begin{enumerate}
+	\item Extract.
+	\item Expand.
+\end{enumerate}
+
+The implementation uses SHA-256 as the underlying hash function.
+
+The requested output length is 32 bytes, corresponding to a 256-bit AES key.
+
+\section{HKDF-Extract}
+
+The Extract stage transforms the input key material into a pseudorandom key.
+
+The implementation converts the Diffie--Hellman shared secret into an unsigned, big-endian byte array:
+
+\begin{lstlisting}[style=csharp]
+byte[] inputKeyMaterial = sharedSecret.ToByteArray(
+	isUnsigned: true,
+	isBigEndian: true
+);
+\end{lstlisting}
+
+The application uses a predefined salt:
+
+\begin{lstlisting}[style=csharp]
+byte[] salt = Encoding.UTF8.GetBytes(
+	"DiffieHellman-AES-HKDF-SHA256"
+);
+\end{lstlisting}
+
+The Extract operation is performed using:
+
+\begin{lstlisting}[style=csharp]
+byte[] pseudorandomKey = HMACSHA256.HashData(
+	salt,
+	inputKeyMaterial
+);
+\end{lstlisting}
+
+This corresponds to:
+
+\[
+PRK=HMAC\text{-}SHA256(salt,IKM)
+\]
+
+where:
+
+\begin{itemize}
+	\item \(PRK\) is the pseudorandom key.
+	\item \(IKM\) is the input key material.
+	\item \(salt\) is the predefined application-specific salt.
+\end{itemize}
+
+The result is 32 bytes because SHA-256 produces a 256-bit output.
+
+The salt does not need to be secret. Its purpose is to improve the extraction process and provide context-specific key derivation.
+
+\section{HKDF-Expand}
+
+The Expand stage generates the requested amount of output key material using the pseudorandom key.
+
+The implementation defines an application-specific information string:
+
+\begin{lstlisting}[style=csharp]
+byte[] info = Encoding.UTF8.GetBytes(
+	"AES-256 encryption key"
+);
+\end{lstlisting}
+
+The output blocks are calculated according to RFC 5869:
+
+\[
+T(i)=HMAC\text{-}SHA256(
+PRK,
+T(i-1)\parallel info\parallel counter
+)
+\]
+
+where:
+
+\begin{itemize}
+	\item \(T(i)\) is the current output block.
+	\item \(T(i-1)\) is the previous output block.
+	\item \(PRK\) is the pseudorandom key.
+	\item \(info\) identifies the intended purpose of the derived key.
+	\item \(counter\) identifies the current output block.
+\end{itemize}
+
+The first iteration uses an empty previous block.
+
+Subsequent iterations incorporate the previously generated block into the next HMAC operation.
+
+The implementation performs this operation in a loop and copies the generated bytes into the output buffer until the requested output length has been reached.
+
+For a 32-byte output, only one SHA-256 HMAC block is required.
+
+The implementation supports output lengths up to:
+
+\[
+255\times32=8160\text{ bytes}
+\]
+
+This is the maximum output length specified by HKDF when using SHA-256.
+
+\section{Key Material Cleanup}
+
+After the derivation process is completed, the implementation attempts to clear sensitive intermediate data.
+
+It uses:
+
+\begin{lstlisting}[style=csharp]
+CryptographicOperations.ZeroMemory(inputKeyMaterial);
+CryptographicOperations.ZeroMemory(pseudorandomKey);
+\end{lstlisting}
+
+This reduces the amount of sensitive key material remaining in memory after it is no longer required.
+
+The final output buffer is not cleared because it contains the AES key that must be returned to the caller.
+
+The current implementation does not explicitly clear every intermediate buffer, and the \texttt{BigInteger} shared-secret value cannot be reliably cleared through the ordinary array-zeroing mechanism.
+
+\section{HKDF Summary}
+
+The complete derivation process can be represented as:
+
+\[
+SharedSecret
+\xrightarrow{HKDF\text{-}SHA256}
+AESKey_{256}
+\]
+
+The two stages are:
+
+\[
+PRK=HMAC\text{-}SHA256(salt,IKM)
+\]
+
+\[
+OKM=HKDF\text{-}Expand(PRK,info,32)
+\]
+
+The resulting 32-byte output is assigned to \texttt{Crypto.Key}.
+
+This separation between key exchange and key derivation makes the cryptographic architecture more modular and allows different keys to be derived from the same shared secret by using different context parameters.
+
+% =================================================
+\chapter{AES Encryption and Decryption}
+% =================================================
+
+\section{Encryption Algorithm}
+
+The application uses the Advanced Encryption Standard (AES) with a 256-bit key.
+
+AES is a symmetric block cipher, meaning that the same secret key is used for both encryption and decryption.
+
+The implementation uses Cipher Block Chaining (CBC) mode with PKCS\#7 padding.
+
+AES always operates on blocks of 128 bits, regardless of the selected key size.
+
+The implementation uses the Bouncy Castle cryptographic library to construct the cipher.
+
+The relevant components are:
+
+\begin{itemize}
+	\item \texttt{AesEngine}: Implements the AES block cipher.
+	\item \texttt{CbcBlockCipher}: Implements CBC mode.
+	\item \texttt{Pkcs7Padding}: Implements PKCS\#7 padding.
+	\item \texttt{PaddedBufferedBlockCipher}: Combines these components into a cipher capable of processing arbitrary-length input.
+\end{itemize}
+
+\section{Initialization Vector}
+
+CBC mode requires a 16-byte initialization vector (IV).
+
+The IV is generated independently for every encryption operation:
+
+\begin{lstlisting}[style=csharp]
+byte[] iv = RandomNumberGenerator.GetBytes(16);
+\end{lstlisting}
+
+Using a fresh, cryptographically random IV prevents identical plaintext messages encrypted with the same key from producing identical ciphertext, assuming the IVs differ.
+
+The IV does not need to be kept secret. It must, however, be transmitted alongside the ciphertext so that the recipient can perform decryption.
+
+\section{PKCS\#7 Padding}
+
+AES processes data in fixed-size 16-byte blocks.
+
+However, application messages can have arbitrary lengths.
+
+PKCS\#7 padding extends the plaintext until its length becomes a multiple of 16 bytes.
+
+If the plaintext does not occupy a complete number of blocks, additional bytes are appended. The value of each padding byte corresponds to the number of padding bytes added.
+
+For example, if five bytes of padding are required, five bytes with the value \texttt{0x05} are appended.
+
+If the plaintext length is already a multiple of 16 bytes, a complete additional block of padding is added.
+
+During decryption, the padding is validated and removed by the Bouncy Castle cipher implementation.
+
+\section{Encryption Process}
+
+The private \texttt{Encrypt} method performs the actual AES-CBC encryption.
+
+First, the supplied key and IV are validated.
+
+The cipher is then constructed:
+
+\begin{lstlisting}[style=csharp]
+IBufferedCipher cipher = new PaddedBufferedBlockCipher(
+	new CbcBlockCipher(new AesEngine()),
+	new Pkcs7Padding()
+);
+\end{lstlisting}
+
+The cipher is initialized using the encryption mode:
+
+\begin{lstlisting}[style=csharp]
+cipher.Init(
+	true,
+	new ParametersWithIV(
+		new KeyParameter(key),
+		iv
+	)
+);
+\end{lstlisting}
+
+The first argument indicates that the cipher should operate in encryption mode.
+
+The plaintext is then encrypted:
+
+\begin{lstlisting}[style=csharp]
+return cipher.DoFinal(cleartext);
+\end{lstlisting}
+
+The encryption process can be expressed mathematically as:
+
+\[
+C_0=AES_K(P_0\oplus IV)
+\]
+
+\[
+C_i=AES_K(P_i\oplus C_{i-1})
+\]
+
+where:
+
+\begin{itemize}
+	\item \(P_i\) is the current plaintext block.
+	\item \(C_i\) is the resulting ciphertext block.
+	\item \(K\) is the AES key.
+	\item \(IV\) is the initialization vector.
+	\item \(\oplus\) represents the XOR operation.
+\end{itemize}
+
+\section{Decryption Process}
+
+Decryption reverses the encryption process.
+
+The same AES key and initialization vector must be supplied.
+
+The cipher is initialized in decryption mode:
+
+\begin{lstlisting}[style=csharp]
+cipher.Init(
+	false,
+	new ParametersWithIV(
+		new KeyParameter(key),
+		iv
+	)
+);
+\end{lstlisting}
+
+The ciphertext is then decrypted:
+
+\begin{lstlisting}[style=csharp]
+return cipher.DoFinal(ciphertext);
+\end{lstlisting}
+
+The decryption process is:
+
+\[
+P_0=AES^{-1}_K(C_0)\oplus IV
+\]
+
+\[
+P_i=AES^{-1}_K(C_i)\oplus C_{i-1}
+\]
+
+The cipher implementation automatically validates and removes the PKCS\#7 padding.
+
+\section{Encrypted Packet Structure}
+
+The \texttt{Crypto} class exposes an encryption method that accepts a message type and a payload:
+
+\begin{lstlisting}[style=csharp]
+public EncryptedData Encrypt(
+	MessageType type,
+	byte[] payload
+)
+\end{lstlisting}
+
+The method generates a new IV, encrypts the payload, and returns an \texttt{EncryptedData} object.
+
+The resulting packet consists of three fields:
+
+\begin{table}[H]
+\centering
+\caption{Encrypted application packet structure}
+\begin{tabular}{lll}
+\toprule
+\textbf{Field} & \textbf{Size} & \textbf{Description}\\
+\midrule
+Message type & 1 byte & Identifies the packet type\\
+IV & 16 bytes & Initialization vector\\
+Ciphertext & Variable & Encrypted payload\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The \texttt{EncryptedData.ToPacket()} method serializes these fields into a single byte array.
+
+The message type is not encrypted in the current implementation. This allows the receiver to determine how the packet should be processed before decrypting its contents.
+
+The \texttt{Crypto.Decrypt} method extracts the type byte and IV before decrypting the remaining ciphertext.
+
+However, the current implementation does not use the extracted message type for cryptographic validation. Message dispatch is handled separately by \texttt{ChatService}.
+
+\section{Limitations of AES-CBC}
+
+AES-CBC provides confidentiality but does not provide message authentication or integrity protection.
+
+An attacker who can modify ciphertext may be able to cause predictable modifications to the decrypted plaintext.
+
+Additionally, invalid padding can cause decryption errors. If these errors are exposed differently depending on the failure condition, they can contribute to padding-oracle vulnerabilities.
+
+The current implementation does not append a message authentication code (MAC) to ciphertext.
+
+For a production system, authenticated encryption should be used instead. AES-GCM or ChaCha20-Poly1305 are suitable alternatives.
+
+Authenticated encryption provides confidentiality and integrity verification as part of the same operation.
+
+The message type and other relevant packet metadata should also be authenticated, either as part of the encrypted plaintext or as associated authenticated data.
+
+% =================================================
+\chapter{Application-Level Message Handling}
+% =================================================
+
+\section{Message Types}
+
+The application defines its message types in the \texttt{MessageType} enumeration.
+
+The implemented values are:
+
+\begin{table}[H]
+\centering
+\caption{Application message types}
+\begin{tabular}{ll}
+\toprule
+\textbf{Value} & \textbf{Description}\\
+\midrule
+0 & Handshake\\
+1 & Text\\
+2 & FileStart\\
+3 & FileChunk\\
+4 & FileEnd\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The handshake packet is not encrypted because its purpose is to exchange public Diffie--Hellman values before an AES key has been established.
+
+Text and file-transfer packets are encrypted using the session key.
+
+The current source code comments describe the handshake as a UDP operation and application messages as TCP operations. However, the actual implementation sends the handshake through the same TCP-based \texttt{SendAsync} method used for application packets.
+
+Therefore, the actual transport mapping is:
+
+\begin{itemize}
+	\item UDP: Discovery and heartbeat messages.
+	\item TCP: Diffie--Hellman handshake and application data.
+\end{itemize}
+
+\section{Message Reception}
+
+The \texttt{ChatService} subscribes to the \texttt{DataReceived} event exposed by the network service.
+
+When a packet arrives, the first byte is examined to determine its message type.
+
+Handshake packets are handled separately because they contain an unencrypted public key.
+
+Other packet types are decrypted before their payloads are passed to the corresponding handler.
+
+The general processing sequence is:
+
+\begin{enumerate}
+	\item Receive a complete TCP frame.
+	\item Read the message-type byte.
+	\item Determine whether the packet is a handshake packet.
+	\item If it is a handshake packet, process the public key.
+	\item Otherwise, decrypt the packet.
+	\item Dispatch the plaintext to the appropriate handler.
+\end{enumerate}
+
+Exceptions occurring during message processing are caught and written to the application's logging mechanism.
+
+\section{Text Message Transmission}
+
+Text messages are converted into UTF-8 byte arrays before encryption.
+
+The resulting bytes are passed to the \texttt{Crypto.Encrypt} method together with the \texttt{Text} message type.
+
+The encrypted packet is serialized and transmitted using the network service.
+
+On reception, the packet is decrypted and its plaintext is converted back into a UTF-8 string.
+
+The resulting string is published through the \texttt{NewTextMessage} event.
+
+This approach ensures that the application-level text is not transmitted directly as readable plaintext over the TCP connection.
+
+% =================================================
+\chapter{File Transfer Protocol}
+% =================================================
+
+\section{Overview}
+
+The application supports file transmission by dividing files into smaller chunks.
+
+This avoids the need to load an entire file into memory and transmit it as a single application packet.
+
+The maximum accepted file size is 1 GiB, and the configured chunk size is 64 KiB.
+
+Each file transfer is identified by a unique 16-byte GUID.
+
+The transfer protocol uses three message types:
+
+\begin{itemize}
+	\item \texttt{FileStart}
+	\item \texttt{FileChunk}
+	\item \texttt{FileEnd}
+\end{itemize}
+
+Each of these messages is encrypted independently using the AES encryption service.
+
+\section{FileStart Packet}
+
+The FileStart packet contains the metadata required to initialize a file transfer.
+
+Its payload consists of:
+
+\begin{table}[H]
+\centering
+\caption{FileStart payload structure}
+\begin{tabular}{lll}
+\toprule
+\textbf{Field} & \textbf{Size} & \textbf{Description}\\
+\midrule
+Transfer identifier & 16 bytes & Unique transfer GUID\\
+File size & 8 bytes & File length in bytes\\
+Filename length & 2 bytes & UTF-8 filename length\\
+Filename & Variable & UTF-8 encoded filename\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The file size and filename length are encoded using big-endian byte order.
+
+When the receiver processes the packet, it validates the declared file size and filename length before creating the destination file.
+
+The received filename is passed through \texttt{Path.GetFileName} to remove directory components.
+
+The receiver creates a temporary file with the \texttt{.part} extension and stores the transfer metadata in a concurrent dictionary.
+
+\section{FileChunk Packet}
+
+The FileChunk packet contains a portion of the file.
+
+Its payload consists of:
+
+\begin{table}[H]
+\centering
+\caption{FileChunk payload structure}
+\begin{tabular}{lll}
+\toprule
+\textbf{Field} & \textbf{Size} & \textbf{Description}\\
+\midrule
+Transfer identifier & 16 bytes & Identifies the transfer\\
+Offset & 8 bytes & Position of the chunk in the file\\
+Chunk data & Variable & File contents\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The receiver uses the transfer identifier to locate the corresponding transfer state.
+
+The offset is checked against the number of bytes already written.
+
+This ensures that chunks are processed sequentially and that unexpected offsets are rejected.
+
+The chunk data is then written to the temporary file.
+
+\section{FileEnd Packet}
+
+The FileEnd packet contains only the 16-byte transfer identifier.
+
+When this packet is received, the application verifies that the total number of received bytes matches the file size declared in the FileStart packet.
+
+If the sizes match, the temporary file is moved to its final destination and the \texttt{FileReceived} event is raised.
+
+This event allows the application layer to notify the user that the transfer has completed.
+
+\section{File Transfer Validation}
+
+The receiver performs several validation operations:
+
+\begin{itemize}
+	\item Checks that the declared file size does not exceed 1 GiB.
+	\item Validates the filename length.
+	\item Removes directory components from the received filename.
+	\item Associates chunks with an existing transfer identifier.
+	\item Validates chunk offsets.
+	\item Checks the final number of received bytes.
+\end{itemize}
+
+These checks reduce the likelihood of malformed packets resulting in incorrect file reconstruction.
+
+However, the protocol does not currently calculate a cryptographic hash of the complete file.
+
+Consequently, it does not independently verify the integrity of the reconstructed file beyond the transport and packet-processing checks.
+
+A cryptographic hash such as SHA-256 could be included in the transfer metadata or final message to verify that the received file matches the sender's original file.
+
+% =================================================
+\chapter{Security Analysis}
+% =================================================
+
+\section{Threat Model}
+
+The application is designed for communication between two peers on a local network.
+
+The relevant security objectives are:
+
+\begin{itemize}
+	\item Confidentiality of transmitted text messages.
+	\item Confidentiality of transmitted files.
+	\item Establishment of common cryptographic key material without directly transmitting the resulting key.
+	\item Validation of received file-transfer data.
+\end{itemize}
+
+The current implementation provides some of these properties, but it does not provide a complete authenticated communication protocol.
+
+In particular, the system should not be considered resistant to an active attacker capable of intercepting and modifying network traffic.
+
+\section{Security Strengths}
+
+The implementation incorporates several appropriate cryptographic practices:
+
+\begin{enumerate}
+	\item \textbf{Standardized Diffie--Hellman parameters:}
+	The implementation uses the RFC 3526 2048-bit MODP Group 14 rather than generating an arbitrary small prime.
+
+	\item \textbf{Cryptographically secure randomness:}
+	Private-key material and AES initialization vectors are generated using .NET's \texttt{RandomNumberGenerator}.
+
+	\item \textbf{Separate key derivation:}
+	The Diffie--Hellman shared secret is processed through HKDF-SHA256 rather than being used directly as an AES key.
+
+	\item \textbf{256-bit AES key:}
+	The derived key has a length of 32 bytes, corresponding to AES-256.
+
+	\item \textbf{Independent initialization vectors:}
+	A new random 16-byte IV is generated for each AES-CBC encryption operation.
+
+	\item \textbf{Input validation during file reception:}
+	The receiver checks file sizes, chunk offsets, and transfer identifiers.
+\end{enumerate}
+
+\section{Identified Security Limitations}
+
+Despite these measures, several limitations affect the security of the application.
+
+\subsection{Unauthenticated Key Exchange}
+
+The Diffie--Hellman handshake does not authenticate either participant.
+
+A network attacker could replace the public keys exchanged between the two peers and establish separate shared secrets with each participant.
+
+This is a man-in-the-middle vulnerability.
+
+The use of Diffie--Hellman alone does not prevent this attack.
+
+A production implementation should authenticate the handshake using digital signatures, certificates, or a pre-shared authentication key.
+
+\subsection{Absence of Message Authentication}
+
+AES-CBC does not provide authenticated encryption.
+
+The application therefore cannot reliably detect all modifications made to ciphertext.
+
+A recommended replacement is AES-GCM or ChaCha20-Poly1305.
+
+These algorithms provide both confidentiality and integrity verification.
+
+\subsection{Missing Public-Key Validation}
+
+The received Diffie--Hellman public value is converted into a \texttt{BigInteger} and used in modular exponentiation.
+
+The implementation does not explicitly verify that the received value is within the valid range or belongs to the required subgroup.
+
+Public-key validation should be implemented before calculating the shared secret.
+
+\subsection{Sensitive Information in Logs}
+
+The current implementation logs the derived AES key.
+
+Logging cryptographic keys defeats the confidentiality objective of the encryption subsystem because anyone with access to the logs may obtain the session key.
+
+The logging of AES keys, shared secrets, and private-key material must be removed.
+
+Diagnostic logging should contain operational information only.
+
+\subsection{Incomplete Key Material Cleanup}
+
+The HKDF implementation clears some intermediate byte arrays, but not every temporary buffer.
+
+Furthermore, the shared secret is represented as a \texttt{BigInteger}, which is immutable and cannot be reliably cleared using the array-zeroing API.
+
+A production implementation should minimize the lifetime of sensitive material in memory and use cryptographic APIs that provide appropriate key-management functionality.
+
+\subsection{File Transfer Integrity}
+
+The file-transfer protocol checks the final file size but does not calculate a whole-file cryptographic hash.
+
+A modified or corrupted file could therefore pass the size check.
+
+A SHA-256 digest should be calculated by the sender and verified by the receiver after reconstruction.
+
+\subsection{Connection Recovery}
+
+The peer-disconnection handling requires further development.
+
+The current implementation invokes \texttt{InitializeAsync} after a peer-loss event. However, the peer address may remain stored, causing the peer-waiting operation to return immediately even if the remote application is not yet ready.
+
+Additionally, the \texttt{PeerRestored} event is not currently used by \texttt{ChatService}.
+
+The connection-recovery process should explicitly reset the previous cryptographic session, wait for the remote peer to become available, and establish a new authenticated key exchange.
+
+% =================================================
+\chapter{Recommended Improvements}
+% =================================================
+
+The following improvements would increase the security, reliability, and maintainability of the system.
+
+\section{Authenticated Encryption}
+
+Replace AES-CBC with AES-GCM or ChaCha20-Poly1305.
+
+These authenticated-encryption algorithms provide confidentiality and integrity verification.
+
+The receiver should reject a packet whenever authentication fails.
+
+The message type and other protocol metadata should be included as authenticated associated data where appropriate.
+
+\section{Authenticated Key Exchange}
+
+The Diffie--Hellman exchange should be authenticated.
+
+Possible approaches include:
+
+\begin{itemize}
+	\item Digital signatures using a trusted public-key infrastructure.
+	\item A pre-shared key used to authenticate the handshake.
+	\item An established authenticated key-exchange protocol.
+\end{itemize}
+
+For a new implementation, a vetted protocol and cryptographic library should be preferred over a custom handshake.
+
+\section{Public-Key Validation}
+
+The receiver should validate the remote Diffie--Hellman public value before using it.
+
+Validation should include the applicable range and subgroup checks for the selected group.
+
+An established cryptographic implementation should be used where possible to avoid errors in the validation process.
+
+\section{Improved Session Management}
+
+The application should explicitly manage cryptographic session states.
+
+A session should have a defined lifecycle:
+
+\begin{enumerate}
+	\item Peer discovery.
+	\item Peer authentication.
+	\item Key exchange.
+	\item Key derivation.
+	\item Encrypted communication.
+	\item Session termination or reinitialization.
+\end{enumerate}
+
+The application should also implement timeouts and cancellation for network operations and handshake processing.
+
+\section{File Integrity Verification}
+
+The sender should calculate a SHA-256 digest of the original file.
+
+The receiver should calculate the digest of the reconstructed file and compare the results.
+
+This would provide an additional integrity check independent of the file-size validation.
+
+\section{Improved File Transfer Management}
+
+Incomplete transfers should be cleaned up when a peer disconnects or when a transfer exceeds a configured timeout.
+
+The implementation should also consider:
+
+\begin{itemize}
+	\item Limits on the number of simultaneous transfers.
+	\item Limits on aggregate temporary disk usage.
+	\item Handling of duplicate destination filenames.
+	\item Cross-platform filename validation.
+	\item Explicit cleanup of abandoned temporary files.
+\end{itemize}
+
+\section{Protocol Versioning}
+
+The current packet format does not include a protocol version.
+
+A version field would allow future changes to packet structures and cryptographic algorithms without introducing ambiguity between different application versions.
+
+% =================================================
+\chapter{Conclusion}
+% =================================================
+
+The project implements a peer-to-peer communication application that combines network discovery, connection monitoring, cryptographic key establishment, symmetric encryption, and file transfer.
+
+The networking subsystem uses UDP broadcast messages to discover other application instances and monitor their availability. TCP is used to transmit application data through length-prefixed messages.
+
+The cryptographic subsystem uses Diffie--Hellman key exchange to establish a shared secret between two peers. The shared secret is processed using HKDF-SHA256 to derive a 256-bit AES key.
+
+The resulting key is used by the AES-CBC encryption subsystem to protect text messages and individual file-transfer packets.
+
+The implementation demonstrates the interaction of several important cryptographic concepts:
+
+\begin{itemize}
+	\item Asymmetric key agreement through Diffie--Hellman.
+	\item Cryptographic key derivation through HKDF-SHA256.
+	\item Symmetric encryption through AES-256-CBC.
+	\item Random-number generation for private keys and initialization vectors.
+	\item Application-level packet framing and encrypted file transfer.
+\end{itemize}
+
+The implementation also demonstrates the use of dependency injection, asynchronous programming, event-driven communication, and structured service interfaces in a .NET application.
+
+However, the current implementation should be considered an educational prototype rather than a production-ready secure communication system.
+
+Its most significant limitations are the absence of authenticated key exchange and the lack of message authentication when using AES-CBC. Additional improvements are required in public-key validation, sensitive-data handling, session management, and file integrity verification.
+
+Addressing these limitations would provide a stronger foundation for a secure peer-to-peer communication protocol.
+
+% =================================================
+\appendix
+\chapter{Screenshots}
+% =================================================
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.8\textwidth]{jotaro.png}
+	\caption{Machine 1 sends message to the available peer.}
+	\label{fig:example}
+\end{figure}
+
+\begin{figure}[htbp]
+	\centering
+	\includegraphics[width=0.8\textwidth]{joseph.png}
+	\caption{Machine 2 receives and decrypts the message successfully.}
+	\label{fig:example}
+\end{figure}
+
+% =================================================
+\appendix
+\chapter{Protocol Reference}
+% =================================================
+
+\section{Network Message Types}
+
+\begin{table}[H]
+\centering
+\caption{UDP control messages}
+\begin{tabular}{lll}
+\toprule
+\textbf{Message} & \textbf{Identifier} & \textbf{Purpose}\\
+\midrule
+Discovery & \texttt{0x01} & Discover peers\\
+PING & \texttt{0x02} & Check peer availability\\
+PONG & \texttt{0x03} & Respond to a heartbeat\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Application message types}
+\begin{tabular}{ll}
+\toprule
+\textbf{Message} & \textbf{Identifier}\\
+\midrule
+Handshake & 0\\
+Text & 1\\
+FileStart & 2\\
+FileChunk & 3\\
+FileEnd & 4\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Cryptographic Parameters}
+
+\begin{table}[H]
+\centering
+\caption{Cryptographic configuration}
+\begin{tabular}{ll}
+\toprule
+\textbf{Parameter} & \textbf{Value}\\
+\midrule
+Diffie--Hellman group & RFC 3526 Group 14\\
+Modulus size & 2048 bits\\
+Generator & 2\\
+Key derivation function & HKDF\\
+Hash function & SHA-256\\
+Derived key length & 32 bytes\\
+Encryption algorithm & AES-256\\
+Encryption mode & CBC\\
+Padding scheme & PKCS\#7\\
+Initialization vector length & 16 bytes\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{File Transfer Configuration}
+
+\begin{table}[H]
+\centering
+\caption{File-transfer parameters}
+\begin{tabular}{ll}
+\toprule
+\textbf{Parameter} & \textbf{Value}\\
+\midrule
+Maximum file size & 1 GiB\\
+Chunk size & 64 KiB\\
+Transfer identifier & 16-byte GUID\\
+Temporary file extension & \texttt{.part}\\
+File encoding & UTF-8 filename\\
+Integer byte order & Big-endian\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% =================================================
+\chapter{References}
+% =================================================
+
+\begin{enumerate}
+	\item Rescorla, E. (2003). \textit{Diffie-Hellman Key Agreement Method}. RFC 2631.
+
+	\item Kivinen, T. and Kojo, M. (2003). \textit{More Modular Exponential (MODP) Diffie-Hellman groups for Internet Key Exchange (IKE)}. RFC 3526.
+
+	\item Krawczyk, H. and Eronen, P. (2010). \textit{HMAC-based Extract-and-Expand Key Derivation Function (HKDF)}. RFC 5869.
+
+	\item National Institute of Standards and Technology. (2023). \textit{Advanced Encryption Standard (AES)}. FIPS PUB 197.
+
+	\item National Institute of Standards and Technology. (2001). \textit{Recommendation for Block Cipher Modes of Operation}. NIST SP 800-38A.
+
+	\item National Institute of Standards and Technology. (2008). \textit{Recommendation for Password-Based Key Derivation}. NIST SP 800-108.
+
+	\item Dworkin, M. (2007). \textit{Recommendation for Block Cipher Modes of Operation: Galois/Counter Mode (GCM) and GMAC}. NIST SP 800-38D.
+
+	\item Bouncy Castle. \textit{Bouncy Castle Cryptographic Library Documentation}. \url{https://www.bouncycastle.org/}
+
+	\item Microsoft. \textit{.NET Cryptography Documentation}. \url{https://learn.microsoft.com/en-us/dotnet/standard/security/}
+\end{enumerate}
+
+\end{document}
