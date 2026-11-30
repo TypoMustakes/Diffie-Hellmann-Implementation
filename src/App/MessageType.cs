@@ -1,0 +1,9 @@
+namespace App;
+
+public enum MessageType : byte
+{
+	Text = 1,
+	FileStart,
+	FileChunk,
+	FileEnd
+}

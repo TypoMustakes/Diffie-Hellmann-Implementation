@@ -58,7 +58,7 @@ public partial class Program
 
 		Console.WriteLine($"Cleartext: {clearText}");
 
-		EncryptedData data = await Encrypt(Encoding.UTF8.GetBytes(clearText));
+		EncryptedData data = await Encrypt(MessageType.Text, Encoding.UTF8.GetBytes(clearText));
 
 		Console.WriteLine($"Encryption completed: {Convert.ToHexString(data.Cipher)}");
 
@@ -149,7 +149,7 @@ public partial class Program
 		return aesKey;
 	}
 
-	public async Task<EncryptedData> Encrypt(byte[] payload)
+	public async Task<EncryptedData> Encrypt(MessageType type, byte[] payload)
 	{
 		byte[] iv = RandomNumberGenerator.GetBytes(16);
 
@@ -159,7 +159,8 @@ public partial class Program
 				_aesKey,
 				iv
 			),
-			iv
+			iv,
+			type
 		);
 	}
 
