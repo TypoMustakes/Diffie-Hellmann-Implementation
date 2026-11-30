@@ -156,6 +156,9 @@ public sealed class PeerToPeerService :
 				IPAddress sender =
 					NormalizeAddress(result.RemoteEndPoint.Address);
 				
+				// Ignore our own messages.
+				if (_localAddresses.Contains(sender))
+					continue;
 				
 				byte message = result.Buffer[0];
 				
