@@ -181,8 +181,6 @@ public class Crypto : ICrypto
 		byte[] receivedIv = content[..16];
 		byte[] payload = content[16..];
 
-		Console.WriteLine($"Received payload: {Convert.ToHexString(payload)}");
-
 		byte[] decrypted = Decrypt(
 			payload,
 			savedKey,
@@ -217,11 +215,11 @@ public class Crypto : ICrypto
 			new CbcBlockCipher(new AesEngine()),
 			new Pkcs7Padding()
 		);
+
 		cipher.Init(
 			false,
 			new ParametersWithIV(new KeyParameter(key), iv)
 		);
-
 
 		// Decrypt the ciphertext and remove the PKCS#7 padding.
 		//

@@ -28,11 +28,17 @@ public partial class Program
 		{
 			Console.WriteLine($"NEW MESSAGE: {message}");
 		};
+		_chatService.FileReceived += (filePath) =>
+		{
+			Console.WriteLine($"NEW ATTACHMENT: {filePath}");
+		};
+		_chatService.IncomingFilesDirectory = @"/home/typo/Projects/Cybersecurity-Assignment";
 
 		await _chatService.InitializeAsync();
 		
 		string clearText = "Hello from " + Environment.MachineName + "!";
 
 		await _chatService.SendTextMessage(clearText);
+		await _chatService.SendFileAsync(@"/home/typo/yes-no-token.stl");
 	}
 }

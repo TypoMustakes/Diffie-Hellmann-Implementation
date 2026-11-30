@@ -73,7 +73,7 @@ public sealed class PeerToPeerService :
 	public event Action? PeerLost;
 	public event Action? PeerRestored;
 	public event Action<PeerState>? StateChanged;
-	public event Action<byte[]>? DataReceived;
+	public event Func<byte[], Task>? DataReceived;
 	
 	private void Start()
 	{
@@ -424,7 +424,7 @@ public sealed class PeerToPeerService :
 					continue;
 				}
 				
-				_ = HandleTcpClientAsync(
+				await HandleTcpClientAsync(
 					client,
 					cancellationToken);
 			}
@@ -469,7 +469,12 @@ public sealed class PeerToPeerService :
 					data,
 					cancellationToken);
 				
-				DataReceived?.Invoke(data);
+				Func<byte[], Task>? handler = DataReceived;
+				
+				if (handler != null)
+				{
+					await handler(data);
+				}
 			}
 			catch (OperationCanceledException)
 			{

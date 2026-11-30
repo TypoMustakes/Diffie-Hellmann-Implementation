@@ -11,6 +11,6 @@ public interface IPeerToPeerService
 	public PeerState State { get; }
 	public event Action? PeerLost;
 	public event Action? PeerRestored;
-	public event Action<byte[]>? DataReceived;
+	public event Func<byte[], Task>? DataReceived;
 	public event Action<PeerState>? StateChanged;
 }
