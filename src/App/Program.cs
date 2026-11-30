@@ -24,14 +24,15 @@ public partial class Program
 	public async Task RunAsync()
 	{
 		_chatService.Log += (message) => { Console.WriteLine(message); };
+		_chatService.NewTextMessage += (message) =>
+		{
+			Console.WriteLine($"NEW MESSAGE: {message}");
+		};
+
 		await _chatService.InitializeAsync();
 		
 		string clearText = "Hello from " + Environment.MachineName + "!";
 
 		await _chatService.SendTextMessage(clearText);
-
-		byte[] decrypted = await _chatService.DecryptNext();
-
-		Console.WriteLine($"Received message after decryption: {Encoding.UTF8.GetString(decrypted)}");
 	}
 }

@@ -13,8 +13,9 @@ public class ChatService : IChatService
 	private IPeerToPeerService peerToPeerService;
 
 	public event Action<string> Log;
+	public event Action<string> NewTextMessage;
 
-	private Channel<byte[]> _incomingMessages = Channel.CreateUnbounded<byte[]>();
+	private Channel<byte[]> _handshakeMessageChannel = Channel.CreateUnbounded<byte[]>();
 
 	public ChatService(
 		IHkdf hkdfService,
@@ -28,9 +29,21 @@ public class ChatService : IChatService
 		this.dhKeyExchangeService = dhKeyExchangeService;
 		this.peerToPeerService = peerToPeerService;
 
-		peerToPeerService.DataReceived += data =>
+		peerToPeerService.DataReceived += async (data) =>
 		{
-			_incomingMessages.Writer.TryWrite(data);
+			switch (data[0])
+			{
+				case (byte)MessageType.Handshake:
+					_handshakeMessageChannel.Writer.TryWrite(data);
+					break;
+				case (byte)MessageType.Text:
+					NewTextMessage?.Invoke(
+						Encoding.UTF8.GetString(
+							await DecryptTextMessage(data)
+						)
+					);
+					break;
+			}
 		};
 		
 		peerToPeerService.PeerLost += async () =>
@@ -68,7 +81,7 @@ public class ChatService : IChatService
 		Log?.Invoke("Sending public key...");
 		await peerToPeerService.SendAsync(packet);
 		Log?.Invoke("Public key sent. Waiting for peer's public key...");
-		byte[] received = await _incomingMessages.Reader.ReadAsync();
+		byte[] received = await _handshakeMessageChannel.Reader.ReadAsync();
 		Log?.Invoke("Remote public key received");
 
 		if (received.Length < 2 || received[0] != (byte)MessageType.Handshake)
@@ -115,8 +128,8 @@ public class ChatService : IChatService
 		Log?.Invoke("Message sent");
 	}
 
-	public async Task<byte[]> DecryptNext()
+	public async Task<byte[]> DecryptTextMessage(byte[] message)
 	{
-		return cryptoService.Decrypt(await _incomingMessages.Reader.ReadAsync());
+		return cryptoService.Decrypt(message);
 	}
 }
