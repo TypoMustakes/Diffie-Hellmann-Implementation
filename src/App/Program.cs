@@ -8,12 +8,16 @@ using Network;
 
 namespace App;
 
-public class Program
+public partial class Program
 {
 	private static IPeerToPeerService peerToPeerService;
 	private static IAesCrypto aesCryptoService;
 	private static IDhKeyExchange dhKeyExchangeService;
 	private static IHkdf hkdfService;
+
+	private Channel<byte[]> _incomingMessages = Channel.CreateUnbounded<byte[]>();
+
+	private byte[] _aesKey;
 
 	public Program(
 		IPeerToPeerService p2p,
@@ -38,43 +42,68 @@ public class Program
 
 	public async Task RunAsync()
 	{
-		Channel<byte[]> incomingMessages =
-			Channel.CreateUnbounded<byte[]>();
-
 		peerToPeerService.DataReceived += data =>
 		{
-			incomingMessages.Writer.TryWrite(data);
+			_incomingMessages.Writer.TryWrite(data);
 		};
 
-		peerToPeerService.StateChanged += (state) =>
+		peerToPeerService.PeerLost += async () =>
 		{
-			Console.WriteLine($"New peer state: {state}");
+			await Setup();
 		};
 
-		// -------------------------------------------------
-		// START NETWORKING
-		// -------------------------------------------------
+		await Setup();
 
-		peerToPeerService.Start();
+		string clearText = "Hello from " + Environment.MachineName + "!";
 
+		Console.WriteLine($"Cleartext: {clearText}");
+
+		EncryptedData data = await Encrypt(Encoding.UTF8.GetBytes(clearText));
+
+		Console.WriteLine($"Encryption completed: {Convert.ToHexString(data.Cipher)}");
+
+		// Package IV + ciphertext.
+		byte[] packet = data.ToPacket();
+
+		Console.WriteLine("Sending encrypted message...");
+
+		await peerToPeerService.SendAsync(packet);
+
+		Console.WriteLine("Encrypted message sent!");
+
+		byte[] decrypted = await Decrypt();
+
+		Console.WriteLine($"Received message after decryption: {Encoding.UTF8.GetString(decrypted)}");
+
+		CryptographicOperations.ZeroMemory(_aesKey);
+	}
+
+	public async Task Setup()
+	{
+		await WaitForPeer();
+		_aesKey = await PerformKeyExchange();
+	}
+
+	public async Task WaitForPeer()
+	{
+		try
+		{
+			peerToPeerService.Start();
+		} catch (InvalidOperationException) { }
+		
 		Console.WriteLine("Waiting for peer discovery...");
-
-		using CancellationTokenSource timeout = new(TimeSpan.FromSeconds(60));
-
+		
 		while (peerToPeerService.PeerAddress == null)
 		{
-			timeout.Token.ThrowIfCancellationRequested();
 			await peerToPeerService.BroadcastAsync();
-			await Task.Delay(1000, timeout.Token);
+			await Task.Delay(1000);
 		}
 
-		Console.WriteLine($"Discovered peer: {peerToPeerService.PeerAddress}");
+		Console.WriteLine($"Peer found: {peerToPeerService.PeerAddress}");
+	}
 
-		// -------------------------------------------------
-		// DIFFIE-HELLMAN KEY EXCHANGE
-		// -------------------------------------------------
-
-		Console.WriteLine();
+	public async Task<byte[]> PerformKeyExchange()
+	{
 		Console.WriteLine("Generating Diffie-Hellman keys...");
 
 		BigInteger privateKey = dhKeyExchangeService.GeneratePrivateKey();
@@ -94,9 +123,7 @@ public class Program
 
 		Console.WriteLine("Public key sent. Waiting for peer...");
 
-		byte[] remotePublicKeyBytes =
-			await incomingMessages.Reader.ReadAsync(
-				timeout.Token);
+		byte[] remotePublicKeyBytes = await _incomingMessages.Reader.ReadAsync();
 
 		BigInteger remotePublicKey =
 			new BigInteger(
@@ -106,145 +133,57 @@ public class Program
 
 		Console.WriteLine("Peer public key received.");
 
-		// -------------------------------------------------
-		// DERIVE SHARED SECRET
-		// -------------------------------------------------
-
 		BigInteger sharedSecret =
 			dhKeyExchangeService.DeriveSharedSecret(
 				privateKey,
 				remotePublicKey);
 
-		Console.WriteLine();
-		Console.WriteLine("Shared secret derived:");
-
-		Console.WriteLine(sharedSecret.ToString("X"));
+		Console.WriteLine($"Shared secret derived: {sharedSecret.ToString("X")}");
 
 		// Derive AES key.
 		byte[] aesKey = hkdfService.DeriveKey(sharedSecret);
 
-		Console.WriteLine();
-		Console.WriteLine("Derived AES key:");
+		Console.WriteLine($"Derived AES key: {Convert.ToHexString(aesKey)}");
+		Console.WriteLine($"AES key length: {aesKey.Length} bytes");
 
-		Console.WriteLine(
-			Convert.ToHexString(aesKey));
+		return aesKey;
+	}
 
-		Console.WriteLine(
-			$"AES key length: {aesKey.Length} bytes");
-
-		// -------------------------------------------------
-		// ENCRYPT AND SEND MESSAGE
-		// -------------------------------------------------
-
-		string original =
-			"Hello from " + Environment.MachineName + "!";
-
-		byte[] plainText =
-			Encoding.UTF8.GetBytes(original);
-
-		Console.WriteLine();
-		Console.WriteLine("Preparing outgoing message:");
-
-		Console.WriteLine($"Cleartext: {original}");
-
+	public async Task<EncryptedData> Encrypt(byte[] payload)
+	{
 		byte[] iv = RandomNumberGenerator.GetBytes(16);
 
-		byte[] encrypted = aesCryptoService.Encrypt(
-			plainText,
-			aesKey,
-			iv);
+		return new EncryptedData(
+			aesCryptoService.Encrypt(
+				payload,
+				_aesKey,
+				iv
+			),
+			iv
+		);
+	}
 
-		Console.WriteLine();
-		Console.WriteLine("Encryption completed.");
-
-		Console.WriteLine("Ciphertext:");
-
-		Console.WriteLine(
-			Convert.ToHexString(encrypted));
-
-		// Package IV + ciphertext.
-		byte[] packet = new byte[iv.Length + encrypted.Length];
-
-		Buffer.BlockCopy(iv, 0, packet, 0, iv.Length);
-
-		Buffer.BlockCopy(
-			encrypted,
-			0,
-			packet,
-			iv.Length,
-			encrypted.Length);
-
-		Console.WriteLine("Sending encrypted message...");
-
-		await peerToPeerService.SendAsync(packet);
-
-		Console.WriteLine("Encrypted message sent!");
-
-		// -------------------------------------------------
-		// RECEIVE AND DECRYPT MESSAGE
-		// -------------------------------------------------
-
-		Console.WriteLine();
+	public async Task<byte[]> Decrypt()
+	{
 		Console.WriteLine("Waiting for encrypted message...");
 
-		byte[] receivedPacket =
-			await incomingMessages.Reader.ReadAsync(
-				timeout.Token);
+		byte[] receivedPacket =	await _incomingMessages.Reader.ReadAsync();
 
 		if (receivedPacket.Length < 16)
-			throw new InvalidOperationException(
-				"Invalid encrypted message.");
+		{
+			throw new InvalidOperationException("Invalid encrypted message.");
+		}
 
-		// Extract IV.
-		byte[] receivedIv =
-			receivedPacket[..16];
+		byte[] receivedIv =	receivedPacket[..16];
+		byte[] receivedCiphertext =	receivedPacket[16..];
 
-		// Extract ciphertext.
-		byte[] receivedCiphertext =
-			receivedPacket[16..];
+		Console.WriteLine($"Received ciphertext: {Convert.ToHexString(receivedCiphertext)}");
 
-		Console.WriteLine();
-		Console.WriteLine("Encrypted message received!");
-
-		Console.WriteLine("Received ciphertext:");
-
-		Console.WriteLine(
-			Convert.ToHexString(receivedCiphertext));
-
-		// Decrypt.
 		byte[] decrypted = aesCryptoService.Decrypt(
 			receivedCiphertext,
-			aesKey,
+			_aesKey,
 			receivedIv);
 
-		string decryptedText =
-			Encoding.UTF8.GetString(decrypted);
-
-		Console.WriteLine();
-		Console.WriteLine("Decryption completed.");
-
-		Console.WriteLine($"Received cleartext: {decryptedText}");
-
-		// -------------------------------------------------
-		// SUMMARY
-		// -------------------------------------------------
-
-		Console.WriteLine();
-		Console.WriteLine("=================================");
-		Console.WriteLine("SECURE COMMUNICATION TEST");
-		Console.WriteLine("=================================");
-
-		Console.WriteLine($"Peer:	  {peerToPeerService.PeerAddress}");
-		Console.WriteLine($"Sent:	  {original}");
-		Console.WriteLine($"Received: {decryptedText}");
-
-		Console.WriteLine();
-		Console.WriteLine("Communication test completed!");
-
-		// -------------------------------------------------
-		// CLEANUP
-		// -------------------------------------------------
-
-		CryptographicOperations.ZeroMemory(aesKey);
+		return decrypted;
 	}
 }
