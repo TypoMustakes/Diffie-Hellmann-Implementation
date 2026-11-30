@@ -28,5 +28,6 @@ public static class IoC
 		services.AddSingleton<IDhKeyExchange, DhKeyExchange>();
 		services.AddSingleton<IParameterGenerator, ParameterGenerator>();
 		services.AddSingleton<IChatService, ChatService>();
+		services.AddSingleton<ICLI, CLI>();
 	}
 }
