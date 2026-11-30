@@ -1,4 +1,4 @@
-namespace App;
+namespace Logic;
 
 public enum MessageType : byte
 {

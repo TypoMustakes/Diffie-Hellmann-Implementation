@@ -17,7 +17,7 @@ public partial class Program
 
 	private Channel<byte[]> _incomingMessages = Channel.CreateUnbounded<byte[]>();
 
-	private byte[] _aesKey;
+	private const int _fileChunkSize = 64*1024;
 
 	public Program(
 		IPeerToPeerService p2p,
@@ -58,7 +58,7 @@ public partial class Program
 
 		Console.WriteLine($"Cleartext: {clearText}");
 
-		EncryptedData data = await Encrypt(MessageType.Text, Encoding.UTF8.GetBytes(clearText));
+		EncryptedData data = aesCryptoService.Encrypt(MessageType.Text, Encoding.UTF8.GetBytes(clearText));
 
 		Console.WriteLine($"Encryption completed: {Convert.ToHexString(data.Cipher)}");
 
@@ -71,17 +71,17 @@ public partial class Program
 
 		Console.WriteLine("Encrypted message sent!");
 
-		byte[] decrypted = await Decrypt();
+		byte[] decrypted = aesCryptoService.Decrypt(await _incomingMessages.Reader.ReadAsync());
 
 		Console.WriteLine($"Received message after decryption: {Encoding.UTF8.GetString(decrypted)}");
 
-		CryptographicOperations.ZeroMemory(_aesKey);
+		CryptographicOperations.ZeroMemory(aesCryptoService.Key);
 	}
 
 	public async Task Setup()
 	{
 		await WaitForPeer();
-		_aesKey = await PerformKeyExchange();
+		aesCryptoService.Key = await PerformKeyExchange();
 	}
 
 	public async Task WaitForPeer()
@@ -149,42 +149,4 @@ public partial class Program
 		return aesKey;
 	}
 
-	public async Task<EncryptedData> Encrypt(MessageType type, byte[] payload)
-	{
-		byte[] iv = RandomNumberGenerator.GetBytes(16);
-
-		return new EncryptedData(
-			aesCryptoService.Encrypt(
-				payload,
-				_aesKey,
-				iv
-			),
-			iv,
-			type
-		);
-	}
-
-	public async Task<byte[]> Decrypt()
-	{
-		Console.WriteLine("Waiting for encrypted message...");
-
-		byte[] receivedPacket =	await _incomingMessages.Reader.ReadAsync();
-
-		if (receivedPacket.Length < 16)
-		{
-			throw new InvalidOperationException("Invalid encrypted message.");
-		}
-
-		byte[] receivedIv =	receivedPacket[..16];
-		byte[] receivedCiphertext =	receivedPacket[16..];
-
-		Console.WriteLine($"Received ciphertext: {Convert.ToHexString(receivedCiphertext)}");
-
-		byte[] decrypted = aesCryptoService.Decrypt(
-			receivedCiphertext,
-			_aesKey,
-			receivedIv);
-
-		return decrypted;
-	}
 }

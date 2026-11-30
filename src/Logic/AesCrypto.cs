@@ -1,4 +1,5 @@
-﻿using Org.BouncyCastle.Crypto;
+﻿using System.Security.Cryptography;
+using Org.BouncyCastle.Crypto;
 using Org.BouncyCastle.Crypto.Engines;
 using Org.BouncyCastle.Crypto.Modes;
 using Org.BouncyCastle.Crypto.Paddings;
@@ -28,6 +29,16 @@ namespace Logic;
 /// </summary>
 public class AesCrypto : IAesCrypto
 {
+	private byte[] savedKey;
+	public byte[] Key
+	{
+		get => savedKey;
+		set
+		{
+			savedKey = value;
+		}
+	}
+
 	/// <summary>
 	/// Encrypts plaintext using AES in CBC mode with PKCS#7 padding.
 	///
@@ -44,7 +55,7 @@ public class AesCrypto : IAesCrypto
 	///
 	///<returns>The encrypted ciphertext, including any required padding.</returns>
 	/// </summary>
-	public byte[] Encrypt(byte[] cleartext, byte[] key, byte[] iv)
+	private byte[] Encrypt(byte[] cleartext, byte[] key, byte[] iv)
 	{
 		// Ensure that the supplied AES key and IV have valid lengths.
 		// AES always uses a 128-bit block size, so CBC
@@ -133,6 +144,53 @@ public class AesCrypto : IAesCrypto
 		return cipher.DoFinal(cleartext);
 	}
 
+	public EncryptedData Encrypt(MessageType type, byte[] payload)
+	{
+		if (savedKey == null)
+		{
+			throw new CryptoException("No key configured");
+		}
+
+		byte[] iv = RandomNumberGenerator.GetBytes(16);
+
+		return new EncryptedData(
+			Encrypt(
+				payload,
+				savedKey,
+				iv
+			),
+			iv,
+			type
+		);
+	}
+
+	public byte[] Decrypt(byte[] message)
+	{
+		if (savedKey == null)
+		{
+			throw new CryptoException("No key configured");
+		}
+
+		if (message.Length < 16)
+		{
+			throw new InvalidOperationException("Invalid encrypted message.");
+		}
+
+		byte[] receivedIv =	message[..16];
+		byte[] content = message[16..];
+		byte messageType = content[0];
+		byte[] payload = content[1..];
+
+		Console.WriteLine($"Received payload: {Convert.ToHexString(payload)}");
+
+		byte[] decrypted = Decrypt(
+			payload,
+			savedKey,
+			receivedIv);
+
+		return decrypted;
+	}
+
 	/// <summary>
 	/// Decrypts ciphertext using AES in CBC mode with PKCS#7 padding.
 	///
@@ -151,7 +209,7 @@ public class AesCrypto : IAesCrypto
 	///
 	///<returns>The original plaintext with PKCS#7 padding removed.</returns>
 	/// </summary>
-	public byte[] Decrypt(byte[] ciphertext, byte[] key, byte[] iv)
+	private byte[] Decrypt(byte[] ciphertext, byte[] key, byte[] iv)
 	{
 		ValidateParameters(key, iv);
 
