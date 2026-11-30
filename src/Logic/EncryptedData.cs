@@ -18,7 +18,7 @@ public class EncryptedData
 		byte[] packet = new byte[Iv.Length + Cipher.Length + Type.Length];
 		Buffer.BlockCopy(Iv, 0, packet, 0, Iv.Length);
 		Buffer.BlockCopy(Type, 0, packet, Iv.Length, Type.Length);
-		Buffer.BlockCopy(Cipher, 0, packet, Type.Length, Cipher.Length);
+		Buffer.BlockCopy(Cipher, 0, packet, Type.Length + Iv.Length, Cipher.Length);
 		return packet;
 	}
 }
