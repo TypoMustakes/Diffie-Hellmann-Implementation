@@ -2,7 +2,8 @@ namespace Logic;
 
 public enum MessageType : byte
 {
-	Text = 1,
+	Handshake,
+	Text, 
 	FileStart,
 	FileChunk,
 	FileEnd

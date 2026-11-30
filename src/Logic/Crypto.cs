@@ -176,10 +176,10 @@ public class Crypto : ICrypto
 			throw new InvalidOperationException("Invalid encrypted message.");
 		}
 
-		byte[] receivedIv =	message[..16];
-		byte[] content = message[16..];
-		byte messageType = content[0];
-		byte[] payload = content[1..];
+		byte messageType = message[0];
+		byte[] content = message[1..];
+		byte[] receivedIv = content[..16];
+		byte[] payload = content[16..];
 
 		Console.WriteLine($"Received payload: {Convert.ToHexString(payload)}");
 

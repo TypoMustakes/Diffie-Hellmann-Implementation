@@ -16,9 +16,14 @@ public class EncryptedData
 	public byte[] ToPacket()
 	{
 		byte[] packet = new byte[Iv.Length + Cipher.Length + Type.Length];
-		Buffer.BlockCopy(Iv, 0, packet, 0, Iv.Length);
-		Buffer.BlockCopy(Type, 0, packet, Iv.Length, Type.Length);
-		Buffer.BlockCopy(Cipher, 0, packet, Type.Length + Iv.Length, Cipher.Length);
+
+		int offset = 0;
+		Buffer.BlockCopy(Type, 0, packet, offset, Type.Length);
+		offset += Type.Length;
+		Buffer.BlockCopy(Iv, 0, packet, offset, Iv.Length);
+		offset += Iv.Length;
+		Buffer.BlockCopy(Cipher, 0, packet, offset, Cipher.Length);
+
 		return packet;
 	}
 }

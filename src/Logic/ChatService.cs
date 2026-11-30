@@ -57,11 +57,28 @@ public class ChatService : IChatService
 			isBigEndian: true
 		);
 
+		byte[] packet = new byte[1 + publicKeyBytes.Length];
+		packet[0] = (byte)MessageType.Handshake;
+		Buffer.BlockCopy(
+			publicKeyBytes, 0,
+			packet, 1,
+			publicKeyBytes.Length
+		);
+
 		Log?.Invoke("Sending public key...");
-		await peerToPeerService.SendAsync(publicKeyBytes);
+		await peerToPeerService.SendAsync(packet);
 		Log?.Invoke("Public key sent. Waiting for peer's public key...");
-		byte[] remotePublicKeyBytes = await _incomingMessages.Reader.ReadAsync();
+		byte[] received = await _incomingMessages.Reader.ReadAsync();
 		Log?.Invoke("Remote public key received");
+
+		if (received.Length < 2 || received[0] != (byte)MessageType.Handshake)
+		{
+			throw new InvalidOperationException(
+				"Expected handshake packet."
+			);
+		}
+
+		byte[] remotePublicKeyBytes = received[1..];
 
 		BigInteger remotePublicKey = new BigInteger(
 			remotePublicKeyBytes,
